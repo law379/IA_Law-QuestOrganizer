@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "lastUpdatedAt": null
+  },
+  "discussions": {
+    "manualTest": {
+      "discussionId": 1,
+      "banner": {
+        "questId": "",
+        "pnj": "",
+        "mapId": "",
+        "enabled": true
+      },
+      "status": "NOK",
+      "manualAdds": {
+        "stepIds": [],
+        "objectifIds": [],
+        "notes": [],
+        "suiteQuestionIds": []
+      }
+    }
+  },
+  "manualSeries": []
+}
