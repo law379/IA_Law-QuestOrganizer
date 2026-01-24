@@ -440,6 +440,7 @@ try {
     let currentState = null;
     let saveTimer = null;
     const pendingSeriesTokens = new Map();
+    const discussionStatus = new Map();
     const viewState = {
         query: '',
         page: 0,
@@ -507,6 +508,9 @@ try {
         if (typeof discussion.pnj !== 'string') {
             discussion.pnj = '';
         }
+        if (typeof discussion.map !== 'string') {
+            discussion.map = '';
+        }
         if (typeof discussion.enabled !== 'boolean') {
             discussion.enabled = true;
         }
@@ -538,8 +542,8 @@ try {
     }
 
     function computeDiscussionState(discussion) {
-        const hasMissing = discussion.series.some(series => series.missingQuestionId !== null);
-        return hasMissing ? 'discussion à compléter' : 'discussion terminée';
+        const isDone = discussionStatus.get(discussion.discussionId) === true;
+        return isDone ? 'Terminée' : 'À finir';
     }
 
     function seriesLabel(series) {
@@ -879,7 +883,7 @@ try {
         infoLabel.textContent = 'ID Discussion';
         const infoValue = document.createElement('div');
         infoValue.className = 'header-value';
-        infoValue.textContent = discussion.infoId ?? '';
+        infoValue.textContent = discussion.discussionId ?? '';
         infoItem.appendChild(infoLabel);
         infoItem.appendChild(infoValue);
 
@@ -910,6 +914,22 @@ try {
         pnjItem.appendChild(pnjLabel);
         pnjItem.appendChild(pnjInput);
 
+        const mapItem = document.createElement('div');
+        mapItem.className = 'header-item';
+        const mapLabel = document.createElement('div');
+        mapLabel.className = 'header-label';
+        mapLabel.textContent = 'MAP';
+        const mapInput = document.createElement('input');
+        mapInput.type = 'text';
+        mapInput.value = discussion.map ?? '';
+        mapInput.placeholder = 'Nom de la map';
+        mapInput.addEventListener('input', event => {
+            discussion.map = event.target.value.trim();
+            scheduleSave();
+        });
+        mapItem.appendChild(mapLabel);
+        mapItem.appendChild(mapInput);
+
         const toggleItem = document.createElement('div');
         toggleItem.className = 'toggle-row';
         const toggleLabel = document.createElement('div');
@@ -919,12 +939,12 @@ try {
         toggleControl.className = 'toggle-control';
         const toggleInput = document.createElement('input');
         toggleInput.type = 'checkbox';
-        toggleInput.checked = discussion.enabled !== false;
+        toggleInput.checked = discussionStatus.get(discussion.discussionId) === true;
         const toggleText = document.createElement('span');
-        toggleText.textContent = toggleInput.checked ? 'terminée / à réparer' : 'terminée / à réparer';
+        toggleText.textContent = toggleInput.checked ? 'Terminée' : 'À finir';
         toggleInput.addEventListener('change', () => {
-            discussion.enabled = toggleInput.checked;
-            scheduleSave();
+            discussionStatus.set(discussion.discussionId, toggleInput.checked);
+            renderDiscussions();
         });
         toggleControl.appendChild(toggleInput);
         toggleControl.appendChild(toggleText);
@@ -938,16 +958,40 @@ try {
         stateLabel.textContent = 'État';
         const stateValue = document.createElement('div');
         const stateText = computeDiscussionState(discussion);
-        stateValue.className = `discussion-state ${stateText === 'discussion terminée' ? 'done' : 'pending'}`;
+        stateValue.className = `discussion-state ${stateText === 'Terminée' ? 'done' : 'pending'}`;
         stateValue.textContent = stateText;
         stateItem.appendChild(stateLabel);
         stateItem.appendChild(stateValue);
 
+        const deleteItem = document.createElement('div');
+        deleteItem.className = 'header-item';
+        const deleteLabel = document.createElement('div');
+        deleteLabel.className = 'header-label';
+        deleteLabel.textContent = 'Suppression';
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.textContent = 'Supprimer';
+        deleteButton.addEventListener('click', () => {
+            if (!currentState) {
+                return;
+            }
+            currentState.discussions = currentState.discussions.filter(
+                item => item.discussionId !== discussion.discussionId
+            );
+            discussionStatus.delete(discussion.discussionId);
+            renderDiscussions();
+            scheduleSave();
+        });
+        deleteItem.appendChild(deleteLabel);
+        deleteItem.appendChild(deleteButton);
+
         header.appendChild(infoItem);
         header.appendChild(rootItem);
         header.appendChild(pnjItem);
+        header.appendChild(mapItem);
         header.appendChild(toggleItem);
         header.appendChild(stateItem);
+        header.appendChild(deleteItem);
 
         return header;
     }
@@ -1079,6 +1123,7 @@ try {
                     rootQuestionId: questId,
                     infoId: null,
                     pnj: '',
+                    map: '',
                     enabled: true,
                     series: []
                 });

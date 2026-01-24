@@ -160,7 +160,8 @@ function qo_load_responses(PDO $pdo, int $ID): array
     $statement = $pdo->prepare(
         'SELECT *
          FROM npc_reponses_actions
-         WHERE ID = :id'
+         WHERE ID = :id
+         ORDER BY type'
     );
     $statement->execute(['id' => $ID]);
     $rows = $statement->fetchAll();
@@ -224,7 +225,6 @@ function qo_build_series(PDO $pdo, int $entryQuestionId, string $sourceKey): arr
     $visited = [];
     $currentId = $entryQuestionId;
     $missingQuestionId = null;
-
     while (!array_key_exists($currentId, $visited)) {
         $visited[$currentId] = true;
         $question = qo_load_question($pdo, $currentId);
@@ -234,15 +234,28 @@ function qo_build_series(PDO $pdo, int $entryQuestionId, string $sourceKey): arr
             break;
         }
 
-        $responseIds = preg_split('/[^0-9]+/', (string)($question['responses'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+        $responseIds = preg_split('/[^0-9]+/', (string)($question['raw']['responses'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
 
-		$responses = [];
-		foreach ($responseIds as $rid) {
-			$groupRows = qo_load_responses($pdo, (int)$rid);
-			if ($groupRows !== []) {
-				$responses = array_merge($responses, $groupRows);
-			}
-		}
+        $responses = [];
+        $seenResponseIds = [];
+        foreach ($responseIds as $rid) {
+            $responseId = (int) $rid;
+            if ($responseId <= 0 || array_key_exists($responseId, $seenResponseIds)) {
+                continue;
+            }
+            $seenResponseIds[$responseId] = true;
+            $groupRows = qo_load_responses($pdo, $responseId);
+            if ($groupRows === []) {
+                $responses[] = [
+                    'id' => $responseId,
+                    'name' => sprintf('Réponse %d', $responseId),
+                    'actions' => [],
+                    'deduction' => qo_deduce_response_outcome([]),
+                ];
+                continue;
+            }
+            $responses = array_merge($responses, $groupRows);
+        }
         $nodes[] = [
             'question' => $question,
             'responses' => $responses,
