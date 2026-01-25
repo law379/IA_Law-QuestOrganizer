@@ -714,8 +714,8 @@ try {
         return series;
     }
 
-    function renderManualFields(discussion, node, response) {
-        const manual = response.manual ?? { stepId: '', objectifId: '', suiteQuestionId: '' };
+    function renderManualFields(response) {
+        const manual = response.manual ?? { stepId: '', objectifId: '' };
         response.manual = manual;
 
         const wrapper = document.createElement('div');
@@ -723,8 +723,7 @@ try {
 
         const fields = [
             { key: 'stepId', label: 'ÉtapeID' },
-            { key: 'objectifId', label: 'ObjectifID' },
-            { key: 'suiteQuestionId', label: 'QuestionID suite' }
+            { key: 'objectifId', label: 'ObjectifID' }
         ];
 
         fields.forEach(field => {
@@ -734,52 +733,80 @@ try {
             const input = document.createElement('input');
             input.type = 'text';
             input.value = manual[field.key] ?? '';
-            input.placeholder = field.key === 'suiteQuestionId' ? 'Ex: 2002' : '';
 
             input.addEventListener('input', event => {
                 const value = event.target.value.trim();
                 manual[field.key] = value;
                 scheduleSave();
-
-                if (field.key !== 'suiteQuestionId') {
-                    return;
-                }
-
-                const sourceKey = `${node.question.id}:${response.id}`;
-
-                if (value === '') {
-                    removeSeries(discussion, sourceKey);
-                    renderDiscussions();
-                    scheduleSave();
-                    return;
-                }
-
-                if (!/^\d+$/.test(value)) {
-                    setStatus(saveStatus, 'warn', 'QuestionID suite invalide (numérique attendu).');
-                    return;
-                }
-
-                const suiteId = Number.parseInt(value, 10);
-                setStatus(saveStatus, 'info', `Chargement suite manuelle ${suiteId}…`);
-
-                void fetchSeries(suiteId, sourceKey)
-                    .then(series => {
-                        if (!series) {
-                            return;
-                        }
-                        upsertSeries(discussion, series);
-                        renderDiscussions();
-                        scheduleSave();
-                    })
-                    .catch(error => {
-                        setStatus(saveStatus, 'error', `Erreur suite manuelle: ${error.message}`);
-                    });
             });
 
             label.appendChild(input);
             wrapper.appendChild(label);
         });
 
+        return wrapper;
+    }
+
+    function isFinalResponse(response) {
+        const actions = Array.isArray(response.actions) ? response.actions : [];
+        if (actions.length !== 1) {
+            return false;
+        }
+        const action = actions[0];
+        return action?.type === 1 && action?.args === 'DV';
+    }
+
+    function renderSuiteQuestionField(discussion, node) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'manual-fields';
+
+        const label = document.createElement('label');
+        label.textContent = 'QuestionID suite';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.inputMode = 'numeric';
+        input.placeholder = 'Ex: 2002';
+        input.value = node.manualSuiteQuestionId ?? '';
+
+        input.addEventListener('input', event => {
+            const value = event.target.value.trim();
+            node.manualSuiteQuestionId = value;
+            scheduleSave();
+
+            const sourceKey = `manual:${node.question.id}`;
+
+            if (value === '') {
+                removeSeries(discussion, sourceKey);
+                renderDiscussions();
+                scheduleSave();
+                return;
+            }
+
+            if (!/^\d+$/.test(value)) {
+                setStatus(saveStatus, 'warn', 'QuestionID suite invalide (numérique attendu).');
+                return;
+            }
+
+            const suiteId = Number.parseInt(value, 10);
+            setStatus(saveStatus, 'info', `Chargement suite manuelle ${suiteId}…`);
+
+            void fetchSeries(suiteId, sourceKey)
+                .then(series => {
+                    if (!series) {
+                        return;
+                    }
+                    upsertSeries(discussion, series);
+                    renderDiscussions();
+                    scheduleSave();
+                })
+                .catch(error => {
+                    setStatus(saveStatus, 'error', `Erreur suite manuelle: ${error.message}`);
+                });
+        });
+
+        label.appendChild(input);
+        wrapper.appendChild(label);
         return wrapper;
     }
 
@@ -838,7 +865,11 @@ try {
             deduction.textContent = describeDeduction(response.deduction);
             card.appendChild(deduction);
 
-            card.appendChild(renderManualFields(discussion, node, response));
+            card.appendChild(renderManualFields(response));
+
+            if (isFinalResponse(response)) {
+                card.appendChild(renderSuiteQuestionField(discussion, node));
+            }
             responsesWrapper.appendChild(card);
         });
 
@@ -883,6 +914,10 @@ try {
 
         card.appendChild(rawGrid);
         card.appendChild(renderResponses(discussion, node));
+
+        if (!Array.isArray(node.responses) || node.responses.length === 0) {
+            card.appendChild(renderSuiteQuestionField(discussion, node));
+        }
         return card;
     }
 
