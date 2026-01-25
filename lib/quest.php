@@ -6,58 +6,30 @@ require_once __DIR__ . '/logger.php';
 
 function qo_extract_response_id(array $row): ?int
 {
-    $keys = [
-        'response_id',
-        'id_response',
-        'reponse_id',
-        'idreponse',
-        'idReponse',
-        'ID_REPONSE',
-        'responseId',
-        'responseID',
-        'id_response_action',
-        'id',
-    ];
-
-    foreach ($keys as $key) {
-        if (!array_key_exists($key, $row)) {
-            continue;
-        }
-        $value = $row[$key];
-        if (is_int($value)) {
-            return $value;
-        }
-        if (is_string($value) && ctype_digit($value)) {
-            return (int) $value;
-        }
+    if (!isset($row['ID'])) {
+        qo_log(
+            'ERROR',
+            'Colonne ID manquante dans npc_reponses_actions',
+            ['row' => $row]
+        );
+        return null;
     }
 
-    return null;
+    return (int)$row['ID'];
 }
 
-function qo_extract_response_name(array $row, int $fallbackId): string
+function qo_extract_response_name(array $row, int $responseId): string
 {
-    $keys = [
-        'name',
-        'nom',
-        'response_name',
-        'reponse_name',
-        'label',
-        'text',
-        'title',
-    ];
-
-    foreach ($keys as $key) {
-        if (!array_key_exists($key, $row)) {
-            continue;
-        }
-        $value = $row[$key];
-        if (is_string($value) && trim($value) !== '') {
-            return trim($value);
-        }
+    if (!isset($row['nom']) || $row['nom'] === '') {
+        qo_log(
+            'ERROR',
+            'Colonne nom manquante ou vide dans npc_reponses_actions',
+            ['responseId' => $responseId, 'row' => $row]
+        );
+        return '';
     }
 
-    return sprintf('Réponse %d', $fallbackId);
+    return $row['nom'];
 }
 
 function qo_normalize_action(array $row): array
@@ -186,7 +158,7 @@ function qo_load_responses(PDO $pdo, int $ID): array
         if (!array_key_exists($responseId, $responses)) {
             $responses[$responseId] = [
                 'id' => $responseId,
-                'name' => qo_extract_response_name($row, $responseId),
+                'nom' => qo_extract_response_name($row, $responseId),
                 'actions' => [],
             ];
         }
@@ -248,7 +220,7 @@ function qo_build_series(PDO $pdo, int $entryQuestionId, string $sourceKey): arr
             if ($groupRows === []) {
                 $responses[] = [
                     'id' => $responseId,
-                    'name' => sprintf('Réponse %d', $responseId),
+                    'non' => sprintf('Réponse %d', $responseId),
                     'actions' => [],
                     'deduction' => qo_deduce_response_outcome([]),
                 ];

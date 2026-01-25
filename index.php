@@ -446,7 +446,10 @@ try {
         page: 0,
         pageSize: 10,
     };
-
+	
+	function asArray(value) {
+    return Array.isArray(value) ? value : [];
+}
     function setStatus(element, type, message) {
         element.className = `status ${type}`;
         element.textContent = message;
@@ -653,7 +656,13 @@ try {
         const response = await fetch(`api/db_lookup.php?questId=${encodeURIComponent(String(questId))}`, {
             cache: 'no-store'
         });
-        const payload = await response.json();
+        const text = await response.text();
+		let payload;
+		try {
+			payload = JSON.parse(text);
+		} catch (e) {
+			throw new Error(text.slice(0, 500));
+		}
 
         if (pendingSeriesTokens.get(sourceKey) !== token) {
             return null;
@@ -750,13 +759,14 @@ try {
             return responsesWrapper;
         }
 
-        node.responses.forEach(response => {
+        const responses = Array.isArray(node.responses) ? node.responses : [];
+		responses.forEach(response => {
             const card = document.createElement('article');
             card.className = 'response-card';
 
             const title = document.createElement('div');
             title.className = 'response-title';
-            title.textContent = `[${response.id}] ${response.name}`;
+            title.textContent = `[${response.id}] ${response.nom}`;
             card.appendChild(title);
 
             const table = document.createElement('table');
@@ -773,7 +783,8 @@ try {
             table.appendChild(thead);
 
             const tbody = document.createElement('tbody');
-            response.actions.forEach(action => {
+            const actions = Array.isArray(response.actions) ? response.actions : [];
+			actions.forEach(action => {
                 const row = document.createElement('tr');
                 const typeCell = document.createElement('td');
                 typeCell.textContent = action.type === null ? '' : String(action.type);
