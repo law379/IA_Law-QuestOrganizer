@@ -191,6 +191,16 @@ try {
             color: #0f172a;
             min-height: 1.5rem;
         }
+        .header-button {
+            align-self: flex-end;
+        }
+        .discussion.collapsed .series,
+        .discussion.collapsed .discussion-note {
+            display: none;
+        }
+        .discussion.collapsed .header-item.hide-when-collapsed {
+            display: none;
+        }
         .toggle-row {
             display: flex;
             flex-direction: column;
@@ -230,10 +240,10 @@ try {
             gap: 1rem;
         }
         .series-header {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.75rem;
-            align-items: baseline;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 0.75rem 1rem;
+            align-items: center;
         }
         .series-title {
             font-weight: 800;
@@ -242,6 +252,34 @@ try {
         .series-meta {
             color: #475569;
             font-weight: 600;
+        }
+        .segment-display {
+            font-weight: 700;
+            color: #1e293b;
+        }
+        .segment-fields {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 0.6rem;
+        }
+        .segment-fields label {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .segment-fields select {
+            padding: 0.65rem 0.75rem;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+            font-size: 1rem;
+            background: #ffffff;
+        }
+        .segment-fields select:focus {
+            outline: 2px solid #2563eb;
+            outline-offset: 1px;
+            border-color: #2563eb;
         }
         .missing-warning {
             padding: 0.75rem 1rem;
@@ -470,6 +508,7 @@ try {
     let saveTimer = null;
     const pendingSeriesTokens = new Map();
     const discussionStatus = new Map();
+    const collapsedDiscussions = new Map();
     const viewState = {
         query: '',
         page: 0,
@@ -555,7 +594,31 @@ try {
         if (!Object.prototype.hasOwnProperty.call(discussion, 'infoId')) {
             discussion.infoId = null;
         }
+        discussion.series.forEach(series => {
+            ensureSeriesShape(series);
+        });
         return discussion;
+    }
+
+    function ensureSeriesShape(series) {
+        if (!Object.prototype.hasOwnProperty.call(series, 'segmentNumber')) {
+            series.segmentNumber = null;
+        }
+        if (!Object.prototype.hasOwnProperty.call(series, 'segmentTitle')) {
+            series.segmentTitle = '';
+        }
+        return series;
+    }
+
+    function parseSegmentNumber(value) {
+        if (value === null || value === undefined || value === '') {
+            return null;
+        }
+        const parsed = Number.parseInt(String(value), 10);
+        if (Number.isNaN(parsed) || parsed < 1) {
+            return null;
+        }
+        return parsed;
     }
 
     function discussionMatchesQuery(discussion, query) {
@@ -672,9 +735,22 @@ try {
     function upsertSeries(discussion, series) {
         const existingIndex = discussion.series.findIndex(item => item.sourceKey === series.sourceKey);
         if (existingIndex === -1) {
-            discussion.series.push(series);
+            discussion.series.push(ensureSeriesShape(series));
         } else {
-            discussion.series.splice(existingIndex, 1, series);
+            const existing = discussion.series[existingIndex];
+            ensureSeriesShape(existing);
+            ensureSeriesShape(series);
+            const existingNumber = parseSegmentNumber(existing.segmentNumber);
+            const incomingNumber = parseSegmentNumber(series.segmentNumber);
+            if (incomingNumber === null && existingNumber !== null) {
+                series.segmentNumber = existing.segmentNumber;
+            }
+            const incomingTitle = typeof series.segmentTitle === 'string' ? series.segmentTitle.trim() : '';
+            const existingTitle = typeof existing.segmentTitle === 'string' ? existing.segmentTitle.trim() : '';
+            if (incomingTitle === '' && existingTitle !== '') {
+                series.segmentTitle = existing.segmentTitle;
+            }
+            discussion.series.splice(existingIndex, 1, ensureSeriesShape(series));
         }
     }
 
@@ -711,6 +787,7 @@ try {
         const series = payload.series;
         series.sourceKey = sourceKey;
         series.entryQuestionId = questId;
+        ensureSeriesShape(series);
         return series;
     }
 
@@ -936,9 +1013,92 @@ try {
         meta.className = 'series-meta';
         meta.textContent = `Entrée QuestionID ${series.entryQuestionId}`;
 
+        const segmentDisplay = document.createElement('div');
+        segmentDisplay.className = 'segment-display';
+
+        const updateSegmentDisplay = () => {
+            const parts = [];
+            const numberValue = parseSegmentNumber(series.segmentNumber);
+            if (numberValue !== null) {
+                parts.push(`N° ${numberValue}`);
+            }
+            const titleValue = typeof series.segmentTitle === 'string' ? series.segmentTitle.trim() : '';
+            if (titleValue !== '') {
+                parts.push(titleValue);
+            }
+            segmentDisplay.textContent = parts.length > 0 ? parts.join(' · ') : 'Segment';
+        };
+
+        const segmentFields = document.createElement('div');
+        segmentFields.className = 'segment-fields';
+
+        const numberLabel = document.createElement('label');
+        numberLabel.textContent = 'N° segment';
+        const numberInput = document.createElement('input');
+        numberInput.type = 'number';
+        numberInput.min = '1';
+        numberInput.step = '1';
+        numberInput.inputMode = 'numeric';
+        numberInput.placeholder = 'Ex: 1';
+        numberInput.value = series.segmentNumber ?? '';
+        numberInput.addEventListener('input', event => {
+            const raw = event.target.value.trim();
+            if (raw === '') {
+                series.segmentNumber = null;
+                updateSegmentDisplay();
+                scheduleSave();
+                return;
+            }
+            if (!/^\d+$/.test(raw)) {
+                setStatus(saveStatus, 'warn', 'Numéro de segment invalide (entier positif attendu).');
+                return;
+            }
+            const parsed = Number.parseInt(raw, 10);
+            if (parsed < 1) {
+                setStatus(saveStatus, 'warn', 'Numéro de segment invalide (>= 1).');
+                return;
+            }
+            series.segmentNumber = parsed;
+            updateSegmentDisplay();
+            scheduleSave();
+        });
+        numberLabel.appendChild(numberInput);
+
+        const titleLabel = document.createElement('label');
+        titleLabel.textContent = 'Titre segment';
+        const titleSelect = document.createElement('select');
+        const titleOptions = [
+            { value: '', label: '—' },
+            { value: 'Première question', label: 'Première question' },
+            { value: 'Suite question', label: 'Suite question' },
+            { value: 'Question d’attente', label: 'Question d’attente' },
+            { value: 'Question validation', label: 'Question validation' },
+            { value: 'Question finale', label: 'Question finale' },
+        ];
+        titleOptions.forEach(option => {
+            const optionEl = document.createElement('option');
+            optionEl.value = option.value;
+            optionEl.textContent = option.label;
+            titleSelect.appendChild(optionEl);
+        });
+        titleSelect.value = series.segmentTitle ?? '';
+        titleSelect.addEventListener('change', event => {
+            series.segmentTitle = event.target.value;
+            updateSegmentDisplay();
+            scheduleSave();
+        });
+        titleLabel.appendChild(titleSelect);
+
+        segmentFields.appendChild(numberLabel);
+        segmentFields.appendChild(titleLabel);
+
         header.appendChild(title);
         header.appendChild(meta);
+        header.appendChild(segmentDisplay);
+        header.appendChild(segmentFields);
         seriesWrapper.appendChild(header);
+
+        updateSegmentDisplay();
 
         if (series.missingQuestionId !== null) {
             const warning = document.createElement('div');
@@ -1028,8 +1188,25 @@ try {
         queteItem.appendChild(queteLabel);
         queteItem.appendChild(queteInput);
 
+        const collapseItem = document.createElement('div');
+        collapseItem.className = 'header-item header-button';
+        const collapseLabel = document.createElement('div');
+        collapseLabel.className = 'header-label';
+        collapseLabel.textContent = 'Affichage';
+        const collapseButton = document.createElement('button');
+        collapseButton.type = 'button';
+        const isCollapsed = collapsedDiscussions.get(discussion.discussionId) === true;
+        collapseButton.textContent = isCollapsed ? 'Ouvrir' : 'Réduire';
+        collapseButton.addEventListener('click', () => {
+            const nextState = !(collapsedDiscussions.get(discussion.discussionId) === true);
+            collapsedDiscussions.set(discussion.discussionId, nextState);
+            renderDiscussions();
+        });
+        collapseItem.appendChild(collapseLabel);
+        collapseItem.appendChild(collapseButton);
+
         const toggleItem = document.createElement('div');
-        toggleItem.className = 'toggle-row';
+        toggleItem.className = 'toggle-row header-item hide-when-collapsed';
         const toggleLabel = document.createElement('div');
         toggleLabel.className = 'header-label';
         toggleLabel.textContent = 'Switch ON/OFF';
@@ -1050,7 +1227,7 @@ try {
         toggleItem.appendChild(toggleControl);
 
         const stateItem = document.createElement('div');
-        stateItem.className = 'header-item';
+        stateItem.className = 'header-item hide-when-collapsed';
         const stateLabel = document.createElement('div');
         stateLabel.className = 'header-label';
         stateLabel.textContent = 'État';
@@ -1062,7 +1239,7 @@ try {
         stateItem.appendChild(stateValue);
 
         const deleteItem = document.createElement('div');
-        deleteItem.className = 'header-item';
+        deleteItem.className = 'header-item hide-when-collapsed';
         const deleteLabel = document.createElement('div');
         deleteLabel.className = 'header-label';
         deleteLabel.textContent = 'Suppression';
@@ -1088,6 +1265,7 @@ try {
         header.appendChild(pnjItem);
         header.appendChild(mapItem);
         header.appendChild(queteItem);
+        header.appendChild(collapseItem);
         header.appendChild(toggleItem);
         header.appendChild(stateItem);
         header.appendChild(deleteItem);
@@ -1205,14 +1383,42 @@ try {
 
         visible.forEach(discussion => {
             ensureDiscussionShape(discussion);
+            if (!collapsedDiscussions.has(discussion.discussionId)) {
+                collapsedDiscussions.set(discussion.discussionId, true);
+            }
+            const isCollapsed = collapsedDiscussions.get(discussion.discussionId) === true;
 
             const discussionEl = document.createElement('section');
             discussionEl.className = 'discussion';
             discussionEl.id = `discussion-${discussion.discussionId}`;
+            if (isCollapsed) {
+                discussionEl.classList.add('collapsed');
+            }
 
             discussionEl.appendChild(renderDiscussionHeader(discussion));
 
-            discussion.series.forEach(series => {
+            const seriesWithIndex = discussion.series.map((series, index) => ({ series, index }));
+            const orderedSeries = seriesWithIndex
+                .sort((a, b) => {
+                    const aNumber = parseSegmentNumber(a.series.segmentNumber);
+                    const bNumber = parseSegmentNumber(b.series.segmentNumber);
+                    if (aNumber !== null && bNumber !== null) {
+                        if (aNumber !== bNumber) {
+                            return aNumber - bNumber;
+                        }
+                        return a.index - b.index;
+                    }
+                    if (aNumber !== null) {
+                        return -1;
+                    }
+                    if (bNumber !== null) {
+                        return 1;
+                    }
+                    return a.index - b.index;
+                })
+                .map(item => item.series);
+
+            orderedSeries.forEach(series => {
                 discussionEl.appendChild(renderSeries(discussion, series));
             });
 
