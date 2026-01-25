@@ -356,6 +356,35 @@ try {
         .manual-fields input {
             background: #ffffff;
         }
+        .discussion-note {
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 0.9rem 1rem 1rem;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .discussion-note label {
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .discussion-note textarea {
+            width: 100%;
+            min-height: 90px;
+            resize: none;
+            padding: 0.65rem 0.75rem;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+            font-size: 1rem;
+            background: #ffffff;
+            font-family: inherit;
+        }
+        .discussion-note textarea:focus {
+            outline: 2px solid #2563eb;
+            outline-offset: 1px;
+            border-color: #2563eb;
+        }
         .empty {
             padding: 1.2rem;
             border-radius: 12px;
@@ -402,9 +431,9 @@ try {
         <h2 id="saved-search-title">Recherche discussions sauvegardées</h2>
         <div class="search-row">
             <label class="field" for="saved-search-input">
-                Recherche (DiscussionID / QuestionID racine / PNJ)
+                Recherche (DiscussionID / QuestionID racine / PNJ / QueteID)
                 <small>Filtrage live sur les discussions déjà présentes dans le JSON</small>
-                <input id="saved-search-input" type="text" placeholder="Ex: 12, 1001, Marchand">
+                <input id="saved-search-input" type="text" placeholder="Ex: 12, 1001, Marchand, Q-15">
             </label>
         </div>
     </section>
@@ -514,6 +543,12 @@ try {
         if (typeof discussion.map !== 'string') {
             discussion.map = '';
         }
+        if (typeof discussion.queteId !== 'string') {
+            discussion.queteId = '';
+        }
+        if (typeof discussion.note !== 'string') {
+            discussion.note = '';
+        }
         if (typeof discussion.enabled !== 'boolean') {
             discussion.enabled = true;
         }
@@ -533,6 +568,7 @@ try {
             discussion.discussionId,
             discussion.rootQuestionId,
             discussion.pnj,
+            discussion.queteId,
             discussion.infoId,
         ];
 
@@ -941,6 +977,22 @@ try {
         mapItem.appendChild(mapLabel);
         mapItem.appendChild(mapInput);
 
+        const queteItem = document.createElement('div');
+        queteItem.className = 'header-item';
+        const queteLabel = document.createElement('div');
+        queteLabel.className = 'header-label';
+        queteLabel.textContent = 'QueteID';
+        const queteInput = document.createElement('input');
+        queteInput.type = 'text';
+        queteInput.value = discussion.queteId ?? '';
+        queteInput.placeholder = 'ID manuel';
+        queteInput.addEventListener('input', event => {
+            discussion.queteId = event.target.value.trim();
+            scheduleSave();
+        });
+        queteItem.appendChild(queteLabel);
+        queteItem.appendChild(queteInput);
+
         const toggleItem = document.createElement('div');
         toggleItem.className = 'toggle-row';
         const toggleLabel = document.createElement('div');
@@ -1000,11 +1052,41 @@ try {
         header.appendChild(rootItem);
         header.appendChild(pnjItem);
         header.appendChild(mapItem);
+        header.appendChild(queteItem);
         header.appendChild(toggleItem);
         header.appendChild(stateItem);
         header.appendChild(deleteItem);
 
         return header;
+    }
+
+    function renderDiscussionNote(discussion) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'discussion-note';
+
+        const label = document.createElement('label');
+        label.textContent = 'Note';
+
+        const textarea = document.createElement('textarea');
+        textarea.value = discussion.note ?? '';
+        textarea.placeholder = 'Note libre';
+
+        const resize = () => {
+            textarea.style.height = 'auto';
+            textarea.style.height = `${textarea.scrollHeight}px`;
+        };
+
+        textarea.addEventListener('input', event => {
+            discussion.note = event.target.value;
+            resize();
+            scheduleSave();
+        });
+
+        resize();
+
+        wrapper.appendChild(label);
+        wrapper.appendChild(textarea);
+        return wrapper;
     }
 
     function renderPagination(totalCount, page, pageSize) {
@@ -1099,6 +1181,8 @@ try {
                 discussionEl.appendChild(renderSeries(discussion, series));
             });
 
+            discussionEl.appendChild(renderDiscussionNote(discussion));
+
             discussionsContainer.appendChild(discussionEl);
         });
     }
@@ -1135,6 +1219,8 @@ try {
                     infoId: null,
                     pnj: '',
                     map: '',
+                    queteId: '',
+                    note: '',
                     enabled: true,
                     series: []
                 });
