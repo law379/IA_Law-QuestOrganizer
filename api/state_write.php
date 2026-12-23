@@ -23,11 +23,18 @@ if (!is_array($decoded)) {
 }
 
 try {
-    qo_write_state($decoded);
+    $revision = qo_write_state($decoded);
     qo_send_json([
         'success' => true,
         'message' => 'État sauvegardé.',
+        'revision' => $revision,
     ]);
+} catch (QoStateConflict $exception) {
+    qo_send_json([
+        'success' => false,
+        'conflict' => true,
+        'error' => $exception->getMessage(),
+    ], 409);
 } catch (RuntimeException $exception) {
     qo_send_error($exception->getMessage(), 500);
 }

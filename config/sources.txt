@@ -1,0 +1,14 @@
+# Sources lues par QuestOrganizer en plus de la base (lecture seule).
+# Un chemin par ligne, au format CLE=chemin. Une clé vide ou un chemin faux = source « indisponible » à l'écran
+# (l'outil marche quand même avec les autres sources).
+
+# Fichiers de langue du client (les plus récents)
+SWF_DIALOG=F:\Law_game_SLW-A\03_Game\docs\bdd\dialog_fr_1136.swf
+SWF_QUESTS=F:\Law_game_SLW-A\03_Game\docs\bdd\quests_fr_1124.swf
+SWF_NPC=F:\Law_game_SLW-A\03_Game\docs\bdd\npc_fr_1131.swf
+
+# Dossier où scripts_lua.zip a été décompressé (il contient npcs\ et quests\)
+LUA_DIR=F:\Law_game_SLW-A\scripts_lua
+
+# Action.java du game : sert seulement à donner un nom aux types d'action (« 235 » → son commentaire)
+ACTION_JAVA=F:\Law_game_SLW-A\03_Game\src\org\starloco\locos\other\Action.java
