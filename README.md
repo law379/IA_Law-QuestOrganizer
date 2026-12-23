@@ -1,154 +1,56 @@
-# QuestOrganizer — Socle PHP minimal
+# QuestOrganizer
 
-Ce dépôt implémente un socle **simple et robuste** pour :
-- lire la configuration BDD depuis `config/config.txt`,
-- tester la connexion BDD,
-- lire/écrire l'état de travail dans `data/state.json`,
-- journaliser systématiquement tous les événements importants dans `logs/questorganizer.log`.
+Page PHP locale (WampServer) pour reconstruire le chemin d'une quête ou d'un dialogue de PNJ à partir des **sources**,
+et garder ses décisions (« cette réponse = telle étape ») dans `data/state.json`.
 
-Le JSON ne contient **que de l'état de travail** (aucune logique métier, aucune donnée BDD complète).
+Tout est en **lecture seule** : la base n'est lue qu'avec des `SELECT`, les SWF et les scripts Lua ne sont que lus.
 
-## Arborescence attendue
+## Sources lues (et leur badge à l'écran)
 
-- `index.php`
-- `config/config.txt`
-- `data/state.json`
-- `logs/questorganizer.log`
-- `api/state_read.php`
-- `api/state_write.php`
-- `api/db_check.php`
-- `lib/*.php`
+| Badge | Source | Où est le chemin |
+|---|---|---|
+| SWF | Fichiers de langue du client : `dialog_fr` (questions `D.q`, réponses `D.a`), `quests_fr` (quêtes, étapes, objectifs), `npc_fr` (noms des PNJ) | `config/sources.txt` |
+| Lua | Scripts StarLoco (`scripts_lua.zip` décompressé), triés « traité / partiel / inventorié » | `config/sources.txt` |
+| Base | Tables `npc_questions`, `npc_reponses_actions`, `npc_template`, `quest_data`, `quest_etapes`, `quest_objectifs` | `config/config.txt` |
+| — | `Action.java` du game, seulement pour donner un nom aux types d'action | `config/sources.txt` |
+| Manuel | Ce que tu saisis (étape, objectif, segment, suite manuelle, note) | `data/state.json` |
 
-## Exemple de `config/config.txt`
+Une source absente ou illisible est marquée en rouge en haut de la page, avec la raison. L'outil marche avec les autres ;
+ce qu'elle aurait apporté n'apparaît simplement pas (rien n'est inventé à la place).
 
-Format : une clé par ligne, `CLE=valeur`.
+Vocabulaire inversé entre le client et la base : **étape du client = `quest_objectifs`**, **objectif du client = `quest_etapes`**.
 
-```txt
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_NAME=quest_db
-DB_USER=quest_user
-DB_PASSWORD=quest_password
-```
+## Ce que fait la page
 
-## Exemple de `data/state.json` initial
+- **Recherche** d'un mot (sans accents ni majuscules) ou d'un numéro dans toutes les sources. Résultats triés par sorte puis par numéro,
+  chaque texte avec son badge, « écart » quand le SWF et la base diffèrent. Un numéro donne aussi tout ce qui le cite
+  (question qui propose la réponse, réponse qui mène à la question, PNJ qui commence par elle, objectif qui a ce paramètre, script qui la pose…).
+- **Fiche PNJ** et **fiche quête** : tout ce que les sources disent dessus, côte à côte.
+- **Discussion** : l'arbre complet du dialogue à partir d'une question : toutes les réponses, la suite de chacune selon la base
+  **et** selon les scripts, la question « si condition fausse » (`cond` / `ifFalse`), les actions avec leur nom, et les champs à remplir.
+- **Copier en texte** une discussion (pour la donner telle quelle).
 
-```json
-{
-  "meta": {
-    "lastUpdatedAt": null
-  },
-  "discussions": {
-    "manualTest": {
-      "discussionId": 1,
-      "banner": {
-        "questId": "",
-        "pnj": "",
-        "mapId": "",
-        "enabled": true
-      },
-      "status": "NOK",
-      "manualAdds": {
-        "stepIds": [],
-        "objectifIds": [],
-        "notes": [],
-        "suiteQuestionIds": []
-      }
-    }
-  },
-  "manualSeries": []
-}
-```
+## Installation (WampServer)
 
-> Si `data/state.json` est absent, il est recréé automatiquement avec une structure par défaut.
+1. Le dossier du dépôt doit être servi par Apache (par exemple dans `www`, ou un alias).
+2. `config/config.txt` : connexion à la base (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`).
+3. `config/sources.txt` : chemins des SWF, du dossier des scripts Lua et de `Action.java`.
+4. PHP 7.1 ou plus, avec les extensions `pdo_mysql` et `zlib` (actives par défaut dans WampServer).
+5. Apache doit pouvoir écrire dans `data/` et `logs/`.
 
-## Lancement rapide en local (serveur PHP intégré)
+## Sauvegarde du travail (`data/state.json`)
 
-Depuis la racine du projet :
+- Enregistrement automatique à chaque modification.
+- Un fichier abîmé n'est **jamais** remplacé : la page affiche l'erreur et n'écrit plus rien. La version précédente est dans `data/state.json.bak`.
+- Deux onglets ouverts : le second qui enregistre est refusé (message « Rechargez la page ») au lieu d'écraser le travail du premier.
+- Les fichiers d'avant cette version sont lus sans perte : les annotations des anciennes « séries » sont recopiées dans `annotations`,
+  et les séries restent dans le fichier telles quelles.
 
-```bash
-php -S 0.0.0.0:8080 -t /workspace/IA_Law-QuestOrganizer
-```
+## Pages d'API (JSON)
 
-Puis ouvrir :
+- `api/sources_status.php` : état de chaque source.
+- `api/search.php?q=wabbit&mode=auto|mot|numero`
+- `api/question_tree.php?id=386`, `api/npc.php?id=119`, `api/quest.php?id=184`, `api/lua_file.php?path=npcs/...`
+- `api/state_read.php`, `api/state_write.php` (POST), `api/db_check.php`
 
-- Page principale : `http://localhost:8080/index.php`
-- Lecture état : `http://localhost:8080/api/state_read.php`
-- Test BDD : `http://localhost:8080/api/db_check.php`
-
-## Tests rapides (JSON + logs)
-
-### 1) Lecture de l'état
-
-```bash
-curl http://127.0.0.1:8080/api/state_read.php
-```
-
-### 2) Écriture de l'état
-
-```bash
-curl -X POST http://127.0.0.1:8080/api/state_write.php \
-  -H "Content-Type: application/json" \
-  -d '{"meta":{"lastUpdatedAt":null},"discussions":{},"manualSeries":[]}'
-```
-
-### 3) Vérifier les logs
-
-```bash
-tail -n 50 logs/questorganizer.log
-```
-
-## Notes Linux (droits d'écriture)
-
-Le serveur web (Apache/Nginx + PHP-FPM) doit pouvoir écrire dans :
-
-- `data/`
-- `logs/`
-
-Exemple typique (à adapter à l'utilisateur du serveur web) :
-
-```bash
-chmod -R 775 data logs
-```
-
-Ou en fixant le propriétaire/groupe adéquat :
-
-```bash
-chown -R www-data:www-data data logs
-chmod -R 775 data logs
-```
-
-## Endpoints disponibles
-
-- `GET api/state_read.php`
-  - Retourne le contenu de `data/state.json`.
-  - Crée un état par défaut si le fichier est absent/invalide.
-
-- `POST api/state_write.php`
-  - Reçoit un JSON complet d'état.
-  - Valide qu'il s'agit d'un JSON valide.
-  - Écrit dans `data/state.json` avec horodatage `meta.lastUpdatedAt`.
-
-- `GET api/db_check.php`
-  - Charge la config et tente une connexion PDO MySQL.
-  - Retourne un statut clair côté client.
-
-## Journalisation centralisée
-
-Tous les événements importants sont logués dans :
-
-- `logs/questorganizer.log`
-
-Format :
-
-```text
-[YYYY-MM-DD HH:MM:SS] [LEVEL] Message {"context":"optionnel"}
-```
-
-Sont logués :
-- lecture config (succès/échec),
-- paramètres manquants/vides,
-- connexion BDD (succès/échec),
-- lecture/écriture JSON,
-- JSON invalide reçu,
-- erreurs de droits/accès fichiers/dossiers.
+Journal : `logs/questorganizer.log` (erreurs, avertissements et sauvegardes).

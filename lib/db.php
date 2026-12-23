@@ -20,7 +20,6 @@ function qo_connect_db(array $config): PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
-        qo_log('INFO', 'Database connection succeeded.', ['host' => $host, 'port' => $port, 'dbname' => $name]);
         return $pdo;
     } catch (PDOException $exception) {
         qo_log('ERROR', 'Database connection failed.', [
