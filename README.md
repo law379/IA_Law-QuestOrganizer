@@ -29,12 +29,15 @@ Vocabulaire inversé entre le client et la base : **étape du client = `quest_ob
 - **Discussion** : l'arbre complet du dialogue à partir d'une question : toutes les réponses, la suite de chacune selon la base
   **et** selon les scripts, la question « si condition fausse » (`cond` / `ifFalse`), les actions avec leur nom, et les champs à remplir.
 - **Copier en texte** une discussion (pour la donner telle quelle).
+- **Chercher sur le web** une quête, un PNJ, une question ou une réponse : le bouton ouvre la recherche dans un nouvel onglet,
+  avec « Dofus rétro » ajouté, sur tout le web ou seulement sur les sites de `config/web.txt` (choix sous la recherche). L'outil ne lit aucune page.
 
 ## Installation (WampServer)
 
 1. Le dossier du dépôt doit être servi par Apache (par exemple dans `www`, ou un alias).
 2. `config/config.txt` : connexion à la base (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`).
 3. `config/sources.txt` : chemins des SWF, du dossier des scripts Lua et de `Action.java`.
+   `config/web.txt` : moteur de recherche (`MOTEUR=`) et sites pour « Chercher sur le web » (un par ligne).
 4. PHP 7.1 ou plus, avec les extensions `pdo_mysql` et `zlib` (actives par défaut dans WampServer).
 5. Apache doit pouvoir écrire dans `data/` et `logs/`.
 

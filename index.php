@@ -1,3 +1,8 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/lib/web.php';
+$qoWebConfig = qo_web_config();
+?>
 <!doctype html>
 <html lang="fr">
 <head>
@@ -666,8 +671,17 @@
                     </select>
                 </label>
                 <button id="search-button" type="submit">Chercher</button>
+                <label class="field" for="web-mode">
+                    Bouton « Chercher sur le web »
+                    <small>« Dofus rétro » est toujours ajouté. Sites : config/web.txt</small>
+                    <select id="web-mode">
+                        <option value="web">Sur tout le web</option>
+                        <option value="sites">Sur mes sites</option>
+                    </select>
+                </label>
             </div>
         </form>
+        <div id="web-status"></div>
         <div id="search-results"></div>
     </section>
 
@@ -718,6 +732,9 @@
     const questIdInput = document.getElementById('bdd-quest-id');
     const openButton = document.getElementById('bdd-search-button');
     const savedSearchInput = document.getElementById('saved-search-input');
+    const webMode = document.getElementById('web-mode');
+    const webStatus = document.getElementById('web-status');
+    const WEB_CONFIG = <?= json_encode($qoWebConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 
     let currentState = null;
     let saveTimer = null;
@@ -763,6 +780,54 @@
         b.type = 'button';
         b.addEventListener('click', onClick);
         return b;
+    }
+
+    /* ---------- Recherche sur le web (ouvre seulement la recherche, ne lit aucune page) ---------- */
+
+    /** Texte du jeu → mots de recherche : sans #1, #2… ni balises, 20 mots au plus. */
+    function webWords(text) {
+        if (text === null || text === undefined) {
+            return '';
+        }
+        const words = String(text)
+            .replace(/<[^>]*>/g, ' ')
+            .replace(/#\d+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .split(' ')
+            .filter(Boolean);
+        return words.slice(0, 20).join(' ');
+    }
+
+    function openWebSearch(words) {
+        webStatus.innerHTML = '';
+        if (!WEB_CONFIG.ok) {
+            webStatus.appendChild(el('div', 'status error', WEB_CONFIG.error));
+            return;
+        }
+        let query = `Dofus rétro ${words}`;
+        if (webMode.value === 'sites') {
+            if (WEB_CONFIG.sites.length === 0) {
+                webStatus.appendChild(el('div', 'status error', 'Aucun site dans config/web.txt : choisissez « Sur tout le web » ou ajoutez un site.'));
+                webStatus.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            query += ' (' + WEB_CONFIG.sites.map(site => `site:${site}`).join(' OR ') + ')';
+        }
+        window.open(WEB_CONFIG.engine + encodeURIComponent(query), '_blank', 'noopener');
+    }
+
+    /** Bouton « Chercher sur le web », ou rien si le texte ne donne aucun mot. */
+    function webButtons(text) {
+        const words = webWords(text);
+        return words === '' ? [] : [button('Chercher sur le web', () => openWebSearch(words), 'secondary')];
+    }
+
+    /** Le bouton seul sur sa ligne (dans une fiche ou l'arbre), à sa taille. */
+    function webLine(text) {
+        const line = el('div', 'origin-line');
+        webButtons(text).forEach(b => line.appendChild(b));
+        return line;
     }
 
     function setStatus(element, type, message) {
@@ -969,6 +1034,12 @@
         if (result.kind !== 'lua') {
             buttons.push(button(`Tout sur ${result.id}`, () => runSearch(String(result.id), 'numero'), 'secondary'));
         }
+        if (['quete', 'pnj', 'question', 'reponse'].includes(result.kind)) {
+            // Le nom ou le texte du client d'abord ; pour un PNJ, la base ne donne pas de nom.
+            const swf = result.origins.find(o => o.source === 'swf' && o.text);
+            const base = result.kind === 'pnj' ? null : result.origins.find(o => o.source === 'base' && o.text);
+            buttons.push(...webButtons((swf ?? base)?.text));
+        }
         return buttons;
     }
 
@@ -1039,7 +1110,9 @@
             } else if (npc.swf === null) {
                 sheet.appendChild(originLine('swf', null));
             } else {
-                sheet.appendChild(originLine('swf', `${npc.swf.name} — actions : ${npc.swf.actions.map(a => a.name ?? a.id).join(', ') || 'aucune'}`));
+                const nameLine = originLine('swf', `${npc.swf.name} — actions : ${npc.swf.actions.map(a => a.name ?? a.id).join(', ') || 'aucune'} `);
+                webButtons(npc.swf.name).forEach(b => nameLine.appendChild(b));
+                sheet.appendChild(nameLine);
             }
 
             sheet.appendChild(el('h3', null, 'Première question (base, npc_template.initQuestion)'));
@@ -1121,6 +1194,7 @@
             sheet.appendChild(el('h3', null, 'Nom'));
             sheet.appendChild(textsBlock(quest.swfName, quest.swfAvailable, quest.base ? quest.base.name : null, quest.baseAvailable,
                 quest.base && quest.swfName !== null ? (quest.swfName.trim() === quest.base.name.trim() ? 'identique' : 'different') : 'absent'));
+            sheet.appendChild(webLine(quest.swfName ?? quest.base?.name));
             if (quest.base) {
                 sheet.appendChild(originLine('base', `quest_data : étapes (colonne objectif) « ${quest.base.stepsRaw} », objectifs (colonne etapes) « ${quest.base.objectivesRaw} », PNJ ${quest.base.npc}${quest.base.npcName ? ' (' + quest.base.npcName + ')' : ''}, action « ${quest.base.action} », args « ${quest.base.args} », condition « ${quest.base.condition} », deleteFinish ${quest.base.deleteFinish}`));
             }
@@ -1693,6 +1767,7 @@
 
         const card = el('article', 'question-card');
         card.appendChild(textsBlock(q.swf, q.swfAvailable, q.base?.text ?? null, q.baseAvailable, q.compare));
+        card.appendChild(webLine(q.swf ?? q.base?.text));
 
         if (q.base) {
             const rawGrid = el('div', 'raw-grid');
@@ -1860,6 +1935,7 @@
         card.appendChild(offered);
 
         card.appendChild(textsBlock(response.swf, response.swfAvailable, response.base?.text ?? null, response.baseAvailable, response.compare));
+        card.appendChild(webLine(response.swf ?? response.base?.text));
         if (response.base && response.base.texts.length > 1) {
             card.appendChild(el('div', 'missing-warning', `Plusieurs textes en base pour cette réponse : ${response.base.texts.join(' | ')}`));
         }

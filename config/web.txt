@@ -1,0 +1,10 @@
+# Bouton « Chercher sur le web » de QuestOrganizer (l'outil ouvre seulement la recherche dans un nouvel onglet,
+# il ne lit aucune page).
+# « Dofus rétro » est toujours ajouté au début de la recherche.
+
+# Moteur de recherche : adresse à laquelle la recherche est ajoutée à la fin.
+MOTEUR=https://www.google.com/search?q=
+
+# Sites pour le choix « Mes sites » : un site par ligne, sans http:// ni chemin.
+# (Pas dofus.jeuxonline.info : il parle du Dofus actuel.)
+dofusretro.jeuxonline.info
