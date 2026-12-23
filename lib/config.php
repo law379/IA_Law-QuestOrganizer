@@ -36,7 +36,8 @@ function qo_load_config(): array
             qo_log('ERROR', 'Configuration parameter missing.', ['key' => $key]);
             throw new RuntimeException(sprintf('Paramètre de configuration manquant : %s.', $key));
         }
-        if ($config[$key] === '') {
+        // DB_PASSWORD peut être vide : une base locale sans mot de passe (WampServer, MariaDB par défaut).
+        if ($config[$key] === '' && $key !== 'DB_PASSWORD') {
             qo_log('ERROR', 'Configuration parameter empty.', ['key' => $key]);
             throw new RuntimeException(sprintf('Paramètre de configuration vide : %s.', $key));
         }
